@@ -23,10 +23,8 @@ from hmmlearn import hmm
 import time
 import soundfile as sf
 
-pitch_path = '/network/scratch/n/nithya.shikarpur/checkpoints/pitch-diffusion/corrected-attention-v3/4833583'
-audio_path = '/network/scratch/n/nithya.shikarpur/checkpoints/pitch-diffusion/corrected-attention-v3/4835364'
-pitch_primes = '/network/scratch/n/nithya.shikarpur/pitch-diffusion/data/merged_data-final/listening_study_primes.npz'
-output_folder = '/network/scratch/n/nithya.shikarpur/pitch-diffusion/user-studies/listening-study-2/task-3'
+pitch_path = 'models/diffusion_pitch/'
+audio_path = 'models/pitch_to_audio/'
 device = 'cpu'
 
 global_ind = -1
@@ -232,11 +230,12 @@ def set_prime_and_generate(audio, full_pitch, full_audio, full_user):
     return audio, pitch, full_pitch, full_audio, full_user, fig
 
 def save_session(full_pitch, full_audio, full_user):
-    os.makedirs(output_folder, exist_ok=True)
-    filename = f'session-{time.time()}'
-    logging.log(logging.INFO, f"Saving session to {filename}")
-    pd.DataFrame({'pitch': full_pitch, 'time': np.arange(0, len(full_pitch)/100, 0.01), 'user': full_user}).to_csv(os.path.join(output_folder, filename + '.csv'), index=False)
-    sf.write(os.path.join(output_folder, filename + '.wav'), full_audio[1], 16000)
+    pass
+    # os.makedirs(output_folder, exist_ok=True)
+    # filename = f'session-{time.time()}'
+    # logging.log(logging.INFO, f"Saving session to {filename}")
+    # pd.DataFrame({'pitch': full_pitch, 'time': np.arange(0, len(full_pitch)/100, 0.01), 'user': full_user}).to_csv(os.path.join(output_folder, filename + '.csv'), index=False)
+    # sf.write(os.path.join(output_folder, filename + '.wav'), full_audio[1], 16000)
 
 with gr.Blocks() as demo:
     full_audio = gr.State((16000, np.array([])))

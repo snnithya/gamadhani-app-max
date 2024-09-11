@@ -1,0 +1,69 @@
+from __gin__ import dynamic_registration
+from src import dataset
+from src import model
+from src import utils
+import torch
+
+# Macros:
+# ==============================================================================
+LR = 0.0001
+SEQ_LEN = 1200
+TRANSPOSE_VALUE = 400
+
+# Parameters for torch.optim.AdamW:
+# ==============================================================================
+torch.optim.AdamW.betas = (0.9, 0.99)
+torch.optim.AdamW.lr = %LR
+
+# Parameters for utils.build_warmed_exponential_lr_scheduler:
+# ==============================================================================
+utils.build_warmed_exponential_lr_scheduler.cycle_length = 200000
+utils.build_warmed_exponential_lr_scheduler.eta_max = %LR
+utils.build_warmed_exponential_lr_scheduler.eta_min = 0.1
+utils.build_warmed_exponential_lr_scheduler.peak_iteration = 10000
+utils.build_warmed_exponential_lr_scheduler.start_factor = 0.01
+
+# Parameters for model.UNetBase.configure_optimizers:
+# ==============================================================================
+model.UNetBase.configure_optimizers.optimizer_cls = @torch.optim.AdamW
+model.UNetBase.configure_optimizers.scheduler_cls = \
+    @utils.build_warmed_exponential_lr_scheduler
+
+# Parameters for dataset.pitch_read_w_downsample:
+# ==============================================================================
+dataset.pitch_read_w_downsample.add_noise_to_silence = True
+dataset.pitch_read_w_downsample.decoder_key = 'pitch'
+dataset.pitch_read_w_downsample.max_clip = 600
+dataset.pitch_read_w_downsample.min_clip = 200
+dataset.pitch_read_w_downsample.min_norm_pitch = -4915
+dataset.pitch_read_w_downsample.pitch_downsample = 10
+dataset.pitch_read_w_downsample.seq_len = %SEQ_LEN
+dataset.pitch_read_w_downsample.time_downsample = 2
+
+# Parameters for train/dataset.pitch_read_w_downsample:
+# ==============================================================================
+train/dataset.pitch_read_w_downsample.transpose_pitch = %TRANSPOSE_VALUE
+
+# Parameters for train/dataset.SequenceDataset:
+# ==============================================================================
+train/dataset.SequenceDataset.task_fn = @train/dataset.pitch_read_w_downsample
+
+# Parameters for val/dataset.SequenceDataset:
+# ==============================================================================
+val/dataset.SequenceDataset.task_fn = @dataset.pitch_read_w_downsample
+
+# Parameters for model.UNet:
+# ==============================================================================
+model.UNet.dropout = 0.3
+model.UNet.features = [512, 640, 1024]
+model.UNet.inp_dim = 1
+model.UNet.kernel_size = 5
+model.UNet.nonlinearity = 'mish'
+model.UNet.norm = True
+model.UNet.num_attns = 4
+model.UNet.num_convs = 4
+model.UNet.num_heads = 8
+model.UNet.project_dim = 256
+model.UNet.seq_len = %SEQ_LEN
+model.UNet.strides = [4, 2, 2]
+model.UNet.time_dim = 128
