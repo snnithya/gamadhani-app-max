@@ -43,7 +43,7 @@ def make_prime_npz(prime):
 def load_pitch_fns():
     pitch_model, pitch_qt, _, pitch_task_fn = load_pitch_model(
         os.path.join(pitch_path, 'config.gin'), 
-        os.path.join(pitch_path, 'models', 'last.ckpt'), 
+        os.path.join(pitch_path, 'last.ckpt'), 
         os.path.join(pitch_path, 'qt.joblib'),
         device=device
         )
