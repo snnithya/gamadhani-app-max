@@ -6,7 +6,7 @@ import numpy as np
 from torch.utils.data import Dataset
 from random import randint
 from sklearn.preprocessing import QuantileTransformer
-from protobuf.data_example import AudioExample
+# from protobuf.data_example import AudioExample
 import gin
 import sys
 import src.pitch_to_audio_utils as p2a
