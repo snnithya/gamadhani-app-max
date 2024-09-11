@@ -66,7 +66,7 @@ def interpolate_pitch(pitch, audio_seq_len):
     return pitch
 
 def load_audio_fns():
-    ckpt = os.path.join(audio_path, 'models', 'checkpoint-epoch=3279-val_cross_entropy=0.00-cross_entropy=0.00.ckpt')
+    ckpt = os.path.join(audio_path, 'models', 'last.ckpt')
     config = os.path.join(audio_path, 'config.gin')
     qt = os.path.join(db_path_audio, 'qt.joblib')
 
