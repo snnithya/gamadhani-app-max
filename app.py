@@ -24,7 +24,11 @@ import time
 import soundfile as sf
 
 pitch_path = 'models/diffusion_pitch/'
+# pitch_path = '/network/scratch/n/nithya.shikarpur/checkpoints/pitch-diffusion/corrected-attention-v3/4833583'
 audio_path = 'models/pitch_to_audio/'
+# audio_path = '/network/scratch/n/nithya.shikarpur/checkpoints/pitch-diffusion/corrected-attention-v3/4835364'
+# db_path_audio = '/home/mila/n/nithya.shikarpur/scratch/pitch-diffusion/data/merged_data-finalest/cached-audio-pitch-16k'
+
 device = 'cpu'
 
 global_ind = -1
@@ -68,7 +72,7 @@ def interpolate_pitch(pitch, audio_seq_len):
 def load_audio_fns():
     ckpt = os.path.join(audio_path, 'models', 'last.ckpt')
     config = os.path.join(audio_path, 'config.gin')
-    qt = os.path.join(db_path_audio, 'qt.joblib')
+    qt = os.path.join(audio_path, 'qt.joblib')
 
     audio_model, audio_qt = load_audio_model(config, ckpt, qt, device=device)
     audio_seq_len = gin.query_parameter('%AUDIO_SEQ_LEN')
