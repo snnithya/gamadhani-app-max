@@ -15,7 +15,7 @@ torch==2.4.0
 torchaudio==2.4.0
 tqdm==4.65.0
 wandb==0.15.4
-x_transformers==1.32.15
+x_transformers==1.30.2
 crepe==0.0.15
 hmmlearn==0.3.2
 tensorflow>=2.0.0
