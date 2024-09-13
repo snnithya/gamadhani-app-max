@@ -74,6 +74,7 @@ def load_audio_fns():
     ckpt = os.path.join(audio_path, 'last.ckpt')
     config = os.path.join(audio_path, 'config.gin')
     qt = os.path.join(audio_path, 'qt.joblib')
+    # qt = '/home/mila/n/nithya.shikarpur/scratch/pitch-diffusion/data/merged_data-finalest/cached-audio-pitch-16k/qt.joblib'
 
     audio_model, audio_qt = load_audio_model(config, ckpt, qt, device=device)
     audio_seq_len = gin.query_parameter('%AUDIO_SEQ_LEN')
