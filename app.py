@@ -256,7 +256,7 @@ with gr.Blocks() as demo:
             user_input = gr.Plot(label="User Input")
         with gr.Column():
             generated_audio = gr.Audio(label="Generated Audio")
-            # generated_pitch = gr.Plot(label="Generated Pitch")
+            generated_pitch = gr.Plot(label="Generated Pitch")
     sbmt.click(set_prime_and_generate, inputs=[audio, full_pitch, full_audio, full_user], outputs=[generated_audio, full_pitch, full_audio, full_user, user_input])
     save = gr.Button("Save Session")
     save.click(save_session, inputs=[full_pitch, full_audio, full_user])
