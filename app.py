@@ -29,7 +29,7 @@ audio_path = 'models/pitch_to_audio/'
 # audio_path = '/network/scratch/n/nithya.shikarpur/checkpoints/pitch-diffusion/corrected-attention-v3/4835364'
 # db_path_audio = '/home/mila/n/nithya.shikarpur/scratch/pitch-diffusion/data/merged_data-finalest/cached-audio-pitch-16k'
 
-device = 'cpu'
+device = 'cuda'
 
 global_ind = -1
 global_audios = np.array([0.0])
