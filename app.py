@@ -65,9 +65,9 @@ def load_pitch_fns():
 
 def interpolate_pitch(pitch, audio_seq_len):
     pitch = interpolate(pitch, size=audio_seq_len, mode='linear')
-    plt.plot(pitch[0].squeeze(0).detach().cpu().numpy())
-    plt.savefig(f"./temp/interpolated_pitch.png")
-    plt.close()
+    # plt.plot(pitch[0].squeeze(0).detach().cpu().numpy())
+    # plt.savefig(f"./temp/interpolated_pitch.png")
+    # plt.close()
     return pitch
 
 def load_audio_fns():
