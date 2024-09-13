@@ -234,7 +234,7 @@ def set_prime_and_generate(audio, full_pitch, full_audio, full_user):
     fig = plt.figure()
     plt.plot(np.arange(0, len(mic_f0)), mic_f0, label='User Input', figure=fig)
     plt.close(fig)
-    return audio, pitch, full_pitch, full_audio, full_user, fig
+    return audio, full_pitch, full_audio, full_user
 
 def save_session(full_pitch, full_audio, full_user):
     pass
@@ -252,11 +252,11 @@ with gr.Blocks() as demo:
         with gr.Column():    
             audio = gr.Audio(label="Input")
             sbmt = gr.Button()
-            user_input = gr.Plot(label="User Input")
+            # user_input = gr.Plot(label="User Input")
         with gr.Column():
             generated_audio = gr.Audio(label="Generated Audio")
-            generated_pitch = gr.Plot(label="Generated Pitch")
-    sbmt.click(set_prime_and_generate, inputs=[audio, full_pitch, full_audio, full_user], outputs=[generated_audio, generated_pitch, full_pitch, full_audio, full_user, user_input])
+            # generated_pitch = gr.Plot(label="Generated Pitch")
+    sbmt.click(set_prime_and_generate, inputs=[audio, full_pitch, full_audio, full_user], outputs=[generated_audio, full_pitch, full_audio, full_user])
     save = gr.Button("Save Session")
     save.click(save_session, inputs=[full_pitch, full_audio, full_user])
 
