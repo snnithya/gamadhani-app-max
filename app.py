@@ -200,6 +200,7 @@ pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn = load_pitch_fns()
 audio_model, audio_qt, audio_seq_len, invert_audio_fn = load_audio_fns()
 partial_generate = partial(generate, num_samples=1, num_steps=100, singers=[3], outfolder='temp', pitch_qt=pitch_qt)
 
+@spaces.GPU(duration=180)
 def set_prime_and_generate(audio, full_pitch, full_audio, full_user):
     global selected_prime, pitch_task_fn
     
