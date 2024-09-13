@@ -164,7 +164,7 @@ def generate_audio(audio_model, f0s, invert_audio_fn, outfolder, singers=[3], nu
             torchaudio.save(f"{outfolder}/{i}.wav", torch.tensor(a).detach().unsqueeze(0).cpu(), 16000)
     return audio
     
-@spaces.GPU(duration=180)
+@spaces.GPU(duration=120)
 def generate(pitch, num_samples=2, num_steps=100, singers=[3], outfolder='temp', audio_seq_len=750, pitch_qt=None ):
     global global_ind, audio_components
     global preprocessed_primes
@@ -252,11 +252,11 @@ with gr.Blocks() as demo:
         with gr.Column():    
             audio = gr.Audio(label="Input")
             sbmt = gr.Button()
-            # user_input = gr.Plot(label="User Input")
+            user_input = gr.Plot(label="User Input")
         with gr.Column():
             generated_audio = gr.Audio(label="Generated Audio")
             # generated_pitch = gr.Plot(label="Generated Pitch")
-    sbmt.click(set_prime_and_generate, inputs=[audio, full_pitch, full_audio, full_user], outputs=[generated_audio, full_pitch, full_audio, full_user, full_pitch])
+    sbmt.click(set_prime_and_generate, inputs=[audio, full_pitch, full_audio, full_user], outputs=[generated_audio, full_pitch, full_audio, full_user, user_input])
     save = gr.Button("Save Session")
     save.click(save_session, inputs=[full_pitch, full_audio, full_user])
 
