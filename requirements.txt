@@ -1,22 +1,4 @@
-absl_py==1.4.0
-einops==0.8.0
-gin_config==0.5.0
-joblib==1.2.0
-librosa==0.10.0
-lmdb==1.4.1
-matplotlib==3.9.2
-numpy==1.24.4
-pandas==2.0.3
-protobuf==3.20.3
-pytorch_lightning==1.9.0
-scikit_learn==1.2.0
-setuptools==67.8.0
-torch==2.4.0
-torchaudio==2.4.0
-tqdm==4.65.0
-wandb==0.15.4
-x_transformers==1.30.2
 crepe==0.0.15
 hmmlearn==0.3.2
 tensorflow==2.17.0
-
+GaMaDHaNi @ git+https://github.com/snnithya/GaMaDHaNi.git@782dde8f48ff15a50394bcc7506df1ece0e0310e

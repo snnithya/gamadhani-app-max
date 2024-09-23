@@ -1,7 +1,9 @@
 from __gin__ import dynamic_registration
-from src import dataset
-from src import model
-from src import utils
+from gamadhani import src
+from gamadhani.src import dataset
+from gamadhani.src import model_diffusion
+from gamadhani.src import task_functions
+from gamadhani.utils import utils
 import torch
 
 # Macros:
@@ -23,47 +25,46 @@ utils.build_warmed_exponential_lr_scheduler.eta_min = 0.1
 utils.build_warmed_exponential_lr_scheduler.peak_iteration = 10000
 utils.build_warmed_exponential_lr_scheduler.start_factor = 0.01
 
-# Parameters for model.UNetBase.configure_optimizers:
+# Parameters for model_diffusion.UNetBase.configure_optimizers:
 # ==============================================================================
-model.UNetBase.configure_optimizers.optimizer_cls = @torch.optim.AdamW
-model.UNetBase.configure_optimizers.scheduler_cls = \
+model_diffusion.UNetBase.configure_optimizers.optimizer_cls = @torch.optim.AdamW
+model_diffusion.UNetBase.configure_optimizers.scheduler_cls = \
     @utils.build_warmed_exponential_lr_scheduler
 
-# Parameters for dataset.pitch_read_w_downsample:
+# Parameters for dataset.Task:
 # ==============================================================================
-dataset.pitch_read_w_downsample.add_noise_to_silence = True
-dataset.pitch_read_w_downsample.decoder_key = 'pitch'
-dataset.pitch_read_w_downsample.max_clip = 600
-dataset.pitch_read_w_downsample.min_clip = 200
-dataset.pitch_read_w_downsample.min_norm_pitch = -4915
-dataset.pitch_read_w_downsample.pitch_downsample = 10
-dataset.pitch_read_w_downsample.seq_len = %SEQ_LEN
-dataset.pitch_read_w_downsample.time_downsample = 2
+src.dataset.Task.kwargs = {
+                        "decoder_key" : 'pitch',
+                        "max_clip" : 600,
+                        "min_clip" : 200,
+                        "min_norm_pitch" : -4915,
+                        "pitch_downsample" : 10,
+                        "seq_len" : %SEQ_LEN,
+                        "time_downsample" : 2}
+
 
 # Parameters for train/dataset.pitch_read_w_downsample:
 # ==============================================================================
-train/dataset.pitch_read_w_downsample.transpose_pitch = %TRANSPOSE_VALUE
+# train/dataset.Task.kwargs = {"transpose_pitch": %TRANSPOSE_VALUE}
 
-# Parameters for train/dataset.SequenceDataset:
+# Parameters for train/dataset.Task:
 # ==============================================================================
-train/dataset.SequenceDataset.task_fn = @train/dataset.pitch_read_w_downsample
+src.dataset.Task.read_fn = @src.task_functions.pitch_read_downsample_diff
+src.dataset.Task.invert_fn = @src.task_functions.invert_pitch_read_downsample_diff
 
-# Parameters for val/dataset.SequenceDataset:
-# ==============================================================================
-val/dataset.SequenceDataset.task_fn = @dataset.pitch_read_w_downsample
 
-# Parameters for model.UNet:
+# Parameters for model_diffusion.UNet:
 # ==============================================================================
-model.UNet.dropout = 0.3
-model.UNet.features = [512, 640, 1024]
-model.UNet.inp_dim = 1
-model.UNet.kernel_size = 5
-model.UNet.nonlinearity = 'mish'
-model.UNet.norm = True
-model.UNet.num_attns = 4
-model.UNet.num_convs = 4
-model.UNet.num_heads = 8
-model.UNet.project_dim = 256
-model.UNet.seq_len = %SEQ_LEN
-model.UNet.strides = [4, 2, 2]
-model.UNet.time_dim = 128
+model_diffusion.UNet.dropout = 0.3
+model_diffusion.UNet.features = [512, 640, 1024]
+model_diffusion.UNet.inp_dim = 1
+model_diffusion.UNet.kernel_size = 5
+model_diffusion.UNet.nonlinearity = 'mish'
+model_diffusion.UNet.norm = True
+model_diffusion.UNet.num_attns = 4
+model_diffusion.UNet.num_convs = 4
+model_diffusion.UNet.num_heads = 8
+model_diffusion.UNet.project_dim = 256
+model_diffusion.UNet.seq_len = %SEQ_LEN
+model_diffusion.UNet.strides = [4, 2, 2]
+model_diffusion.UNet.time_dim = 128
