@@ -1,4 +1,4 @@
 crepe==0.0.15
 hmmlearn==0.3.2
 tensorflow==2.17.0
-GaMaDHaNi @ git+https://github.com/snnithya/GaMaDHaNi.git@782dde8f48ff15a50394bcc7506df1ece0e0310e
+GaMaDHaNi @ git+https://github.com/snnithya/GaMaDHaNi.git@29aaf60f4976cb0046d3400c1a6be890fde2dce9
