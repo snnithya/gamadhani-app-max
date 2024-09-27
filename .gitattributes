@@ -1,0 +1,6 @@
+models/diffusion_pitch filter=lfs diff=lfs merge=lfs -text
+models/pitch_to_audio filter=lfs diff=lfs merge=lfs -text
+models/diffusion_pitch/last.ckpt filter=lfs diff=lfs merge=lfs -text
+models/pitch_to_audio/last.ckpt filter=lfs diff=lfs merge=lfs -text
+models/diffusion_pitch/qt.joblib filter=lfs diff=lfs merge=lfs -text
+models/pitch_to_audio/qt.joblib filter=lfs diff=lfs merge=lfs -text
