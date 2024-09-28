@@ -36,7 +36,7 @@ import gamadhani.utils.pitch_to_audio_utils as p2a
 from gamadhani.utils.utils import get_device
 
 
-
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s', force=True)
 pitch_path = 'models/diffusion_pitch/'
 audio_path = 'models/pitch_to_audio/'
 device = get_device()
@@ -108,7 +108,7 @@ def generate_audio(audio_model, f0s, invert_audio_fn, singers=[3], num_steps=100
 
     return audio
     
-@spaces.GPU(duration=120)
+@spaces.GPU(duration=150)
 def generate(pitch, num_samples=1, num_steps=100, singers=[3], outfolder='temp', audio_seq_len=750, pitch_qt=None ):
     
     logging.log(logging.INFO, 'Generate function')
@@ -153,7 +153,7 @@ audio_model, audio_qt, audio_seq_len, invert_audio_fn = load_audio_fns(
 )
 partial_generate = partial(generate, num_samples=1, num_steps=100, singers=[3], outfolder=None, pitch_qt=pitch_qt)  # generate function with default arguments
 
-@spaces.GPU(duration=120)
+@spaces.GPU(duration=150)
 def set_guide_and_generate(audio):
     global selected_prime, pitch_task_fn
     
