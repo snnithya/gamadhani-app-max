@@ -195,14 +195,46 @@ def set_guide_and_generate(audio):
     return audio, user_input_plot, pitch
 
 with gr.Blocks() as demo:
+    with gr.Column():
+        gr.Markdown("""
+                    # GaMaDHaNi: HIERARCHICAL GENERATIVE MODELING OF MELODIC VOCAL CONTOURS IN HINDUSTANI CLASSICAL MUSIC
+                    :book: Read more about the project [here](https://arxiv.org/pdf/2408.12658) <br>
+                    :samples: Listen to the samples [here](https://snnithya.github.io/gamadhani-samples) <br>
+                    # """)
+        gr.Markdown("""
+                    ## Instructions
+                    In this demo you can interact with the model in two ways: 
+                    1. **Call and response**: The model will try to continue the idea that you input. This is similar to `primed generation' discussed in the paper.
+                    2. **Melodic reinterpretation**: Akin to the idea of `coarse pitch conditioning' presented in the paper, you can input a pitch contour and the model will generate audio that is similar to but not exactly the same. <br><br>
+                    **Upload an audio file or record your voice to get started!**
+                    """)
+        gr.Markdown("""
+                    This is still a work in progress, so please feel free to share any weird or interesting examples, we would love to hear them! Contact us at [snnithya.mit.edu](mailto:snnithya.mit.edu).
+                    """)
+
     with gr.Row():
         with gr.Column():    
             audio = gr.Audio(label="Input")
             sbmt = gr.Button()
-            user_input = gr.Plot(label="User Input")
+            with gr.Accordion("View Pitch Plot"):
+                user_input = gr.Plot(label="User Input")
         with gr.Column():
             generated_audio = gr.Audio(label="Generated Audio")
-            generated_pitch = gr.Plot(label="Generated Pitch")
+            with gr.Accordion("View Pitch Plot"):
+                generated_pitch = gr.Plot(label="Generated Pitch")
+    example_description = gr.Textbox(label="Example Description", interactive=False)
+    examples = gr.Examples(
+        examples=[
+            ["examples/ex1.wav"],
+            ["examples/ex2.wav"],
+            ["examples/ex3.wav"],
+            ["examples/ex4.wav"],
+            ["examples/ex5.wav"]
+            # Add more examples as needed
+        ],
+        inputs=audio
+    )
+
     sbmt.click(set_guide_and_generate, inputs=[audio], outputs=[generated_audio, user_input, generated_pitch])
 
 def main(argv):
