@@ -194,25 +194,37 @@ def set_guide_and_generate(audio):
     plt.close(user_input_plot)
     return audio, user_input_plot, pitch
 
-with gr.Blocks() as demo:
-    with gr.Column():
-        gr.Markdown("""
-                    # GaMaDHaNi: HIERARCHICAL GENERATIVE MODELING OF MELODIC VOCAL CONTOURS IN HINDUSTANI CLASSICAL MUSIC
+
+gr.HTML("""
+<style>
+.center-text {
+    text-align: center;
+}
+</style>
+""")
+with gr.Blocks(theme=gr.themes.Glass()) as demo:
+    demo.title("GaMaDHaNi: Hierarchical Generative Modeling of Melodic Vocal Contours in Hindustani Classical Music")
+    demo.description("""
                     :book: Read more about the project [here](https://arxiv.org/pdf/2408.12658) <br>
                     :samples: Listen to the samples [here](https://snnithya.github.io/gamadhani-samples) <br>
-                    # """)
+    """)
+    with gr.Column():
         gr.Markdown("""
                     ## Instructions
                     In this demo you can interact with the model in two ways: 
                     1. **Call and response**: The model will try to continue the idea that you input. This is similar to `primed generation' discussed in the paper.
                     2. **Melodic reinterpretation**: Akin to the idea of `coarse pitch conditioning' presented in the paper, you can input a pitch contour and the model will generate audio that is similar to but not exactly the same. <br><br>
-                    **Upload an audio file or record your voice to get started!**
-                    """)
+                    ### Upload an audio file or record your voice to get started!
+                    """, elem_classes="center-text")
         gr.Markdown("""
                     This is still a work in progress, so please feel free to share any weird or interesting examples, we would love to hear them! Contact us at [snnithya.mit.edu](mailto:snnithya.mit.edu).
                     """)
+        gr.Markdown("""
+                *Note: If you see an error message on the screen after clicking 'Submit', please wait for five seconds and click 'Submit' again.*
+        """)
 
-    with gr.Row():
+    with gr.Row(equal_heights=True):
+        
         with gr.Column():    
             audio = gr.Audio(label="Input")
             sbmt = gr.Button()
@@ -230,7 +242,6 @@ with gr.Blocks() as demo:
             ["examples/ex3.wav"],
             ["examples/ex4.wav"],
             ["examples/ex5.wav"]
-            # Add more examples as needed
         ],
         inputs=audio
     )
