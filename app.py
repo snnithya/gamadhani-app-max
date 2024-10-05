@@ -173,6 +173,7 @@ def load_pitch_model(model_selection):
     )
     return pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn
 
+@spaces.GPU(duration=150)
 def container_generate(model_selection, task_selection, audio):
     global pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_loaded
     # load pitch model
