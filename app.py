@@ -11,8 +11,11 @@ if debug_mode:
     sys.path.insert(0, local_package_path)
     
     print(f"Running in debug mode. Using package from: {local_package_path}")
+    import pyprofilers as pp
+    debug_mode = True
 else:
     print("Running in normal mode. Using package from site-packages.")
+    debug_mode = False
 
 import spaces
 import gradio as gr
@@ -42,6 +45,38 @@ pitch_paths = {'Diffusion Pitch Generator': 'models/diffusion_pitch/'}
 model_loaded = None
 audio_path = 'models/pitch_to_audio/'
 device = get_device()
+
+def debug_profile(func):
+    if debug_mode:
+        return pp.profile(sort_by='cumulative', out_lines=10)(func)
+    return func
+
+class GPUQuantileTransformer:
+    '''
+    Temporary hack class to perform inverse quantile transform on GPU
+    '''
+    def __init__(self, qt):
+        # Initialize the sklearn QuantileTransformer
+        self.cpu_transformer = qt
+        self.quantiles_ = torch.Tensor(qt.quantiles_).to(device)
+        self.references_ = torch.Tensor(qt.references_).to(device)
+
+    def transform(self, X):
+        return self.cpu_transformer.transform(X)
+
+    def inverse_transform(self, X):
+        # convert distribution to uniform
+        X = 0.5 * (1 + torch.erf(X / torch.sqrt(torch.tensor(2.0)))) 
+        # Interpolate using the quantiles and references on GPU
+        idxs = torch.searchsorted(self.references_.view(1, -1), X.view(1, -1)).to(torch.int64)
+        idxs = idxs.view(-1, 1) # to match with the shape of quantiles
+        quantiles_low = torch.gather(self.quantiles_, 0, (idxs - 1).clamp(min=0))
+        quantiles_high = torch.gather(self.quantiles_, 0, idxs.clamp(max=self.quantiles_.size(0) - 1))
+
+        # Linear interpolation between quantiles
+        t = (X - self.references_[idxs - 1]) / (self.references_[idxs] - self.references_[idxs - 1] + 1e-10)
+        X_inv = quantiles_low + t * (quantiles_high - quantiles_low)
+        return X_inv.reshape(1, -1)
 
 def predict_voicing(confidence):
     # https://github.com/marl/crepe/pull/26
@@ -104,9 +139,9 @@ def generate_pitch_reinterp(pitch, pitch_model, invert_pitch_fn, num_samples, nu
 
 def generate_pitch_response(pitch, pitch_model, invert_pitch_fn, num_samples, num_steps):
     '''Generate pitch values for the call and response task'''
-    pitch = torch.Tensor(pitch[:, :, -400:]).to(pitch_model.device)
+    pitch = pitch[:, :, -400:]   # consider only the last 4 s of the pitch contour
     samples = pitch_model.sample_fn(num_samples, num_steps, prime=pitch)
-    inverted_pitches = invert_pitch_fn(f0=samples.detach().cpu().numpy()[0]).flatten()   # pitch values in Hz
+    inverted_pitches = invert_pitch_fn(f0=samples.clone().detach().cpu().numpy()[0]).flatten()   # pitch values in Hz
 
     return samples, inverted_pitches
 
@@ -122,22 +157,28 @@ def generate_audio(audio_model, f0s, invert_audio_fn, singers=[3], num_steps=100
 def generate(pitch, num_samples=1, num_steps=100, singers=[3], outfolder='temp', audio_seq_len=750, pitch_qt=None, type='response', invert_pitch_fn=None):
     
     logging.log(logging.INFO, 'Generate function')
+    # load pitch values onto GPU
+    pitch = torch.tensor(pitch).float().unsqueeze(0).unsqueeze(0).to(device)
+    pitch_qt = GPUQuantileTransformer(pitch_qt)
     logging.log(logging.INFO, 'Generating pitch')
     if type == 'response':
         pitch, inverted_pitch = generate_pitch_response(pitch, pitch_model, invert_pitch_fn, num_samples=num_samples, num_steps=100)
     elif type == 'reinterp':
         pitch, inverted_pitch = generate_pitch_reinterp(pitch, pitch_model, invert_pitch_fn, num_samples=num_samples, num_steps=100)
+    
     else:
         raise ValueError(f'Invalid type: {type}')
+
     if pitch_qt is not None:
         # if there is not pitch quantile transformer, undo the default quantile transformation that occurs
         def undo_qt(x, min_clip=200):
             pitch= pitch_qt.inverse_transform(x.reshape(-1, 1)).reshape(1, -1)
-            pitch = np.around(pitch) # round to nearest integer, done in preprocessing of pitch contour fed into model
+            print(pitch.device)
+            pitch = torch.round(pitch) # round to nearest integer, done in preprocessing of pitch contour fed into model
             pitch[pitch < 200] = np.nan
             return pitch
-        pitch = torch.tensor(np.array([undo_qt(x) for x in pitch.detach().cpu().numpy()])).to(pitch_model.device)
-    interpolated_pitch = p2a.interpolate_pitch(pitch=pitch, audio_seq_len=audio_seq_len)    # interpolate pitch values to match the audio model's input size
+        pitch = undo_qt(pitch)
+    interpolated_pitch = p2a.interpolate_pitch(pitch=pitch.unsqueeze(0), audio_seq_len=audio_seq_len).squeeze(0)    # interpolate pitch values to match the audio model's input size
     interpolated_pitch = torch.nan_to_num(interpolated_pitch, nan=196)  # replace nan values with silent token
     interpolated_pitch = interpolated_pitch.squeeze(1) # to match input size by removing the extra dimension
     logging.log(logging.INFO, 'Generating audio')
@@ -145,7 +186,6 @@ def generate(pitch, num_samples=1, num_steps=100, singers=[3], outfolder='temp',
     audio = audio.detach().cpu().numpy()
     pitch = pitch.detach().cpu().numpy()
     # generate plot of model output to display on interface
-    pdb.set_trace()
     model_output_plot = plt.figure()
     inverted_pitch = np.where(inverted_pitch == 0, np.nan, inverted_pitch)
     plt.plot(inverted_pitch, figure=model_output_plot, label='Model Output')
@@ -173,7 +213,7 @@ def load_pitch_model(model_selection):
     )
     return pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn
 
-@spaces.GPU(duration=150)
+@debug_profile
 def container_generate(model_selection, task_selection, audio):
     global pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_loaded
     # load pitch model
@@ -182,7 +222,6 @@ def container_generate(model_selection, task_selection, audio):
         model_loaded = model_selection
     else:
         logging.log(logging.INFO, f'using existing model: {model_selection}')
-
     # extract pitch from input
     if audio is None:
         return None, None
@@ -212,9 +251,7 @@ def container_generate(model_selection, task_selection, audio):
         'time_downsample': 1, # pitch will be extracted at 100 Hz, thus no downsampling
         'seq_len': None,
     })['sampled_sequence']
-    # pdb.set_trace()
-    f0 = f0.reshape(1, 1, -1)
-    f0 = torch.tensor(f0).to(pitch_model.device).float()
+    # f0 = torch.tensor(f0).to(pitch_model.device).float()
     logging.log(logging.INFO, 'Calling generate function')
     mic_f0 = np.where(mic_f0 == 0, np.nan, mic_f0)
     # plot user input
