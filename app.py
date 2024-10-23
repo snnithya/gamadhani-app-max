@@ -189,7 +189,7 @@ def load_pitch_model(model_selection):
     return pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn
 
 @debug_profile
-def container_generate(model_selection, task_selection, audio):
+def container_generate(model_selection, task_selection, audio, singer_id):
     global pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_loaded
     # load pitch model
     if model_loaded is None or model_loaded != model_selection:
@@ -234,10 +234,14 @@ def container_generate(model_selection, task_selection, audio):
     plt.plot(np.arange(0, len(mic_f0)), mic_f0, label='User Input', figure=user_input_plot)
     plt.close(user_input_plot)
     
+    if singer_id == 'Singer 1':
+        singer = [3]
+    elif singer_id == 'Singer 2':
+        singer = [27]
     if task_selection == 'Call and Response':
-        partial_generate = partial(generate, num_samples=1, num_steps=100, singers=[3], outfolder=None, pitch_qt=pitch_qt, type='response', invert_pitch_fn=invert_pitch_fn) 
+        partial_generate = partial(generate, num_samples=1, num_steps=100, singers=singer, outfolder=None, pitch_qt=pitch_qt, type='response', invert_pitch_fn=invert_pitch_fn) 
     else:
-        partial_generate = partial(generate, num_samples=1, num_steps=100, singers=[3], outfolder=None, pitch_qt=pitch_qt, type='reinterp', invert_pitch_fn=invert_pitch_fn) 
+        partial_generate = partial(generate, num_samples=1, num_steps=100, singers=singer, outfolder=None, pitch_qt=pitch_qt, type='reinterp', invert_pitch_fn=invert_pitch_fn) 
     audio, output_plot = partial_generate(f0)
     return audio, user_input_plot, output_plot
 
@@ -282,6 +286,7 @@ with gr.Blocks(css=css) as demo:
             """)
     model_dropdown = gr.Dropdown(["Diffusion Pitch Generator"], label="Select a model type")
     task_dropdown = gr.Dropdown(label="Select a task", choices=["Call and Response", "Melodic Reinterpretation"])
+    singer_dropdown = gr.Dropdown(label="Select a singer", choices=["Singer 1", "Singer 2"])
     
     with gr.Row(equal_height=True):
         with gr.Column():    
@@ -306,7 +311,7 @@ with gr.Blocks(css=css) as demo:
             with gr.Accordion("View Pitch Plot"):
                 generated_pitch = gr.Plot(label="Generated Pitch")
     sbmt = gr.Button()
-    sbmt.click(container_generate, inputs=[model_dropdown, task_dropdown, audio], outputs=[generated_audio, user_input, generated_pitch])
+    sbmt.click(container_generate, inputs=[model_dropdown, task_dropdown, audio, singer_dropdown], outputs=[generated_audio, user_input, generated_pitch])
 
 def main(argv):
     
