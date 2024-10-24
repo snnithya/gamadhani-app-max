@@ -290,7 +290,7 @@ with gr.Blocks(css=css) as demo:
     
     with gr.Row(equal_height=True):
         with gr.Column():    
-            audio = gr.Audio(label="Input")
+            audio = gr.Audio(label="Input", show_download_button=True)
             examples = gr.Examples(
                 examples=[
                     ["examples/ex1.wav"],
