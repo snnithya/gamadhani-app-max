@@ -273,7 +273,7 @@ with gr.Blocks(css=css) as demo:
                     ### Upload an audio file or record your voice to get started!
                     """)
         gr.Markdown("""
-                    This is still a work in progress, so please feel free to share any weird or interesting examples, we would love to hear them! Contact us at [snnithya.mit.edu](mailto:snnithya.mit.edu).
+                    This is still a work in progress, so please feel free to share any weird or interesting examples, we would love to hear them! Contact us at snnithya[at]mit[dot]edu.
                     """)
         gr.Markdown("""
             *Note: If you see an error message on the screen after clicking 'Submit', please wait for five seconds and click 'Submit' again.*
