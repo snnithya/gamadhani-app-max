@@ -126,7 +126,7 @@ def generate_audio(audio_model, f0s, invert_audio_fn, singers=[3], num_steps=100
 
     return audio
     
-@spaces.GPU(duration=150)
+@spaces.GPU(duration=30)
 def generate(pitch, num_samples=1, num_steps=100, singers=[3], outfolder='temp', audio_seq_len=750, pitch_qt=None, type='response', invert_pitch_fn=None):
     global pitch_model, audio_model
     # move the models to device
@@ -279,7 +279,7 @@ with gr.Blocks(css=css) as demo:
             *Note: If you see an error message on the screen after clicking 'Submit', please wait for five seconds and click 'Submit' again.*
         """)
         gr.Markdown("""
-            *Another note: The model may take around 40-60s to generate an output. Hang tight! But if you're left hanging for too long, let me know!*
+            *Another note: The model may take around 20-30s to generate an output. Hang tight! But if you're left hanging for too long, let me know!*
             """)
         gr.Markdown("""
             *Last note, I promise: There are some example audio samples at the bottom of the page. You can start with those if you'd like!*
