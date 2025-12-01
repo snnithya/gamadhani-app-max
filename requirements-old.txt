@@ -1,0 +1,2 @@
+torchcrepe==0.0.23
+GaMaDHaNi @ git+https://github.com/snnithya/GaMaDHaNi.git@8f781e6a580bf2db794bcc813913a2a5e9efde99

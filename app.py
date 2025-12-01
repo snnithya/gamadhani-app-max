@@ -5,12 +5,12 @@ debug_mode = '--debug' in sys.argv or os.environ.get('DEBUG') == 'True'
 
 if debug_mode:
     # Path to the local version of the package
-    local_package_path = "../../GaMaDHaNi-dev"
+    local_package_paths = ["../GamaDHaNi/GaMaDHaNi-dev", "../GamaDHaNi/x-transformers"]
     
     # Add the local package path to sys.path
-    sys.path.insert(0, local_package_path)
+    sys.path.extend(local_package_paths)
     
-    print(f"Running in debug mode. Using package from: {local_package_path}")
+    print(f"Running in debug mode. Using package from: {local_package_paths}")
     import pyprofilers as pp
     debug_mode = True
 else:
@@ -36,7 +36,11 @@ import pdb
 from gamadhani.utils.generate_utils import load_pitch_fns, load_audio_fns
 import gamadhani.utils.pitch_to_audio_utils as p2a
 from gamadhani.utils.utils import get_device
+from gamadhani.src.task_functions import pitch_read_downsample, invert_pitch_read_downsample
+from gamadhani.src.dataset import hz_to_cents
+from typing import Dict
 
+TensorDict = Dict[str, torch.Tensor]
 import copy
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s', force=True)
@@ -54,7 +58,7 @@ def debug_profile(func):
     return func
 
 @spaces.GPU(duration=10)
-def extract_pitch(audio, unvoice=True, sr=16000, frame_shift_ms=10, log=True):
+def extract_pitch(audio, unvoice=True, sr=16000, frame_shift_ms=5, log=True):
     if not isinstance(audio, torch.Tensor):
         audio = torch.Tensor(audio).to(device)
     if len(audio.shape) == 1:
@@ -97,11 +101,12 @@ def generate_pitch_response(pitch, pitch_model, invert_pitch_fn, num_samples, nu
 
     return samples, inverted_pitches
 
-def generate_audio(audio_model, f0s, invert_audio_fn, singers=[3], num_steps=100):
+def generate_audio(audio_model, f0s, invert_audio_fn, singers=[3], num_steps=100, qt=None):
     '''Generate audio given pitch values'''
     singer_tensor = torch.tensor(np.repeat(singers, repeats=f0s.shape[0])).to(audio_model.device)
-    samples, _, singers = audio_model.sample_cfg(f0s.shape[0], f0=f0s, num_steps=num_steps, singer=singer_tensor, strength=3)
-    audio = invert_audio_fn(samples)
+    samples = audio_model.sample_fn(f0=f0s, num_steps=num_steps, batch_size = 1, singer=singer_tensor)
+    # audio = invert_audio_fn(samples)
+    audio = p2a.normalized_mels_to_audio(samples, qt=qt)
 
     return audio
     
@@ -156,6 +161,84 @@ audio_model, audio_qt, audio_seq_len, invert_audio_fn = load_audio_fns(
     device = 'cpu'
 )
 
+def pitch_task_fn_fn(
+        inputs: TensorDict, 
+        min_norm_pitch: int, 
+        audio_seq_len: int=None, 
+        pitch_downsample: int = 1, 
+        min_clip: int= 200,
+        max_clip: int = 600
+        ):
+    
+    pitch_data = inputs['pitch']['data']
+    pitch_sr = inputs['pitch']['sampling_rate']
+
+    pitch_data = hz_to_cents(pitch_data, min_norm_pitch=min_norm_pitch, pitch_downsample=pitch_downsample, min_clip=min_clip, max_clip=max_clip)
+
+    if audio_seq_len is not None:
+        # linearly interpolate pitch data to match audio sequence length, if audio_seq_len is given
+        pitch_inds = np.linspace(0, pitch_data.shape[0], num=audio_seq_len, endpoint=False) #check here
+        pitch_data = np.interp(pitch_inds, np.arange(0, pitch_data.shape[0]), pitch_data)
+
+    # replace nan (aka silences) with min_clip - 4
+    pitch_data[np.isnan(pitch_data)] = min_clip - 4
+
+    return pitch_data
+
+@spaces.GPU(duration=10)
+def generate_audio_only(pitch, num_samples=1, num_steps=20, singers=[3], outfolder='temp', audio_seq_len=315, pitch_qt=None, t0=0.5, invert_pitch_fn=None, pitch_task_fn=None, qt=None):
+    global audio_model
+    # move the models to device
+    audio_model = audio_model.to(device)
+    logging.log(logging.INFO, 'Generate function')
+    
+    interpolated_pitch = pitch_task_fn(**{
+    'inputs': {
+        'pitch': {
+            'data': pitch.cpu().numpy(), # task function expects a tensor
+            'sampling_rate': 200
+            },
+        'audio': {
+            'data': np.random.rand(int(44100 * pitch.shape[0]/200)),
+            'sampling_rate': 44100
+        }
+    }, 
+    # 'time_downsample': 1, # pitch will be extracted at 100 Hz, thus no downsampling
+    # 'seq_len': None,
+    })
+
+    # interpolated_pitch[interpolated_pitch == 0] = float('nan')
+
+    #  # load pitch values onto GPU
+    # interpolated_pitch = torch.tensor(interpolated_pitch).float().unsqueeze(0).unsqueeze(0).to(device)
+    # interpolated_pitch[interpolated_pitch == 0] = float('nan')
+    # interpolated_pitch = p2a.interpolate_pitch(pitch=interpolated_pitch, audio_seq_len=audio_seq_len).squeeze(0)    # interpolate pitch values to match the audio model's input size
+
+    
+
+    print('interpolated', interpolated_pitch)
+    interpolated_pitch = torch.Tensor(interpolated_pitch).unsqueeze(0)
+    
+    # interpolated_pitch = torch.nan_to_num(interpolated_pitch, nan=196)  # replace nan values with silent token
+    logging.log(logging.INFO, 'Generating audio')
+    audio = generate_audio(audio_model, interpolated_pitch, invert_audio_fn, singers=singers, num_steps=num_steps, qt=qt)
+    audio = audio.detach().cpu().numpy()
+    pitch = pitch.detach().cpu().numpy()
+    # generate plot of model output to display on interface
+    inverted_pitch = invert_pitch_fn(pitch)
+    model_output_plot = plt.figure()
+    plt.plot(inverted_pitch.flatten(), figure=model_output_plot, label='Model Output')
+    plt.close(model_output_plot)
+    return (16000, audio[0]), model_output_plot # return audio and plot
+
+pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn = None, None, None, None # initialize pitch model based on user preference
+audio_model, audio_qt, audio_seq_len, invert_audio_fn = load_audio_fns(
+    os.path.join(audio_path, 'last.ckpt'),
+    qt_path = os.path.join(audio_path, 'qt.joblib'),
+    config_path = os.path.join(audio_path, 'config.gin'),
+    device = 'cpu'
+)
+
 
 def load_pitch_model(model_selection):
     global device
@@ -173,44 +256,60 @@ def load_pitch_model(model_selection):
 def container_generate(model_selection, task_selection, audio, singer_id, t0):
     global pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_loaded
     # load pitch model
-    if model_loaded is None or model_loaded != model_selection:
-        pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_type = load_pitch_model(model_selection)
-        model_loaded = model_selection
-    else:
-        logging.log(logging.INFO, f'using existing model: {model_selection}')
-        model_type = pitch_paths[model_selection][0]
+    # if model_loaded is None or model_loaded != model_selection:
+    #     pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_type = load_pitch_model(model_selection)
+    #     model_loaded = model_selection
+    # else:
+    #     logging.log(logging.INFO, f'using existing model: {model_selection}')
+    #     model_type = pitch_paths[model_selection][0]
     # extract pitch from input
     if audio is None:
         return None, None
     sr, audio = audio
     if len(audio.shape) == 2:
         audio = np.mean(audio, axis=1)              # convert stereo to mono
-    if len(audio) < 12*sr and task_selection == 'Melodic Reinterpretation':    
-        # make sure the audio is at least 12 s long
-        audio = np.pad(audio, (0, 12*sr - len(audio)), mode='constant')
-    if len(audio) < 4*sr and task_selection == 'Call and Response':     
-        # make sure the audio is at least 4 s long
-        audio = np.pad(audio, (4*sr - len(audio), 0), mode='constant')
+    # if len(audio) < 12*sr and task_selection == 'Melodic Reinterpretation':    
+    #     # make sure the audio is at least 12 s long
+    #     audio = np.pad(audio, (0, 12*sr - len(audio)), mode='constant')
+    # if len(audio) < 4*sr and task_selection == 'Call and Response':     
+    #     # make sure the audio is at least 4 s long
+    #     audio = np.pad(audio, (4*sr - len(audio), 0), mode='constant')
+    if len(audio) < 5*sr:
+        audio = np.pad(audio, (5*sr - len(audio), 0), mode='constant')
+
     audio = audio.astype(np.float32)
     audio /= np.max(np.abs(audio) + np.finfo(float).eps) # normalize audio
     audio = librosa.resample(audio, orig_sr=sr, target_sr=16000) # convert only last 4 s
     mic_audio = audio.copy()
-    audio = audio[-12*16000:] # consider only last 12 s
+    audio = audio[-5*16000:] # consider only last 12 s
     f0 = extract_pitch(audio)
     # move f0 to cpu
+    
     mic_f0 = f0.clone() # save the user input pitch values
     logging.log(logging.INFO, 'Pitch extracted')
-    f0 = pitch_task_fn(**{
-        'inputs': {
-            'pitch': {
-                'data': torch.Tensor(f0), # task function expects a tensor
-                'sampling_rate': 100
-                }
-        }, 
-        'qt_transform': pitch_qt,
-        'time_downsample': 1, # pitch will be extracted at 100 Hz, thus no downsampling
-        'seq_len': None,
-    })['sampled_sequence']
+    pitch_task_fn = partial(pitch_task_fn_fn,
+    audio_seq_len = 315,
+    min_norm_pitch =-4915,
+    pitch_downsample = 10,
+    min_clip = 200, 
+)
+    invert_pitch_fn = partial(invert_pitch_read_downsample,
+    decoder_key = 'pitch',
+    min_norm_pitch =-4915,
+    pitch_downsample = 10,
+    base_tonic = 440,
+    )
+    # f0 = pitch_task_fn(**{
+    #     'inputs': {
+    #         'pitch': {
+    #             'data': torch.Tensor(f0), # task function expects a tensor
+    #             'sampling_rate': 100
+    #             }
+    #     }, 
+    #     'qt_transform': pitch_qt,
+    #     'time_downsample': 1, # pitch will be extracted at 100 Hz, thus no downsampling
+    #     'seq_len': None,
+    # })['sampled_sequence']
     # f0 = torch.tensor(f0).to(pitch_model.device).float()
     logging.log(logging.INFO, 'Calling generate function')
     mic_f0 = np.where(mic_f0 == 0, np.nan, mic_f0)
@@ -223,10 +322,11 @@ def container_generate(model_selection, task_selection, audio, singer_id, t0):
         singer = [3]
     elif singer_id == 'Singer 2':
         singer = [27]
-    if task_selection == 'Call and Response':
-        partial_generate = partial(generate, num_samples=1, num_steps=100, singers=singer, outfolder=None, pitch_qt=pitch_qt, type='response', invert_pitch_fn=invert_pitch_fn, model_type=model_type) 
-    else:
-        partial_generate = partial(generate, num_samples=1, num_steps=100, singers=singer, outfolder=None, pitch_qt=pitch_qt, type='reinterp', invert_pitch_fn=invert_pitch_fn, t0=t0, model_type=model_type) 
+    # if task_selection == 'Call and Response':
+    #     partial_generate = partial(generate, num_samples=1, num_steps=100, singers=singer, outfolder=None, pitch_qt=pitch_qt, type='response', invert_pitch_fn=invert_pitch_fn, model_type=model_type) 
+    # else:
+    #     partial_generate = partial(generate, num_samples=1, num_steps=100, singers=singer, outfolder=None, pitch_qt=pitch_qt, type='reinterp', invert_pitch_fn=invert_pitch_fn, t0=t0, model_type=model_type) 
+    partial_generate = partial(generate_audio_only, num_samples=1, num_steps = 200, singers=singer, outfolder=None, pitch_qt=pitch_qt, invert_pitch_fn = invert_pitch_fn, pitch_task_fn = pitch_task_fn, qt=audio_qt)
     audio, output_plot = partial_generate(f0)
     return audio, user_input_plot, output_plot
 
@@ -253,7 +353,7 @@ def toggle_options(selection, options = ['Call and Response', 'Melodic Reinterpr
     else:
         return gr.update(choices=options[:-1])
 
-with gr.Blocks(css=css) as demo:
+with gr.Blocks() as demo:
     gr.Markdown("# GaMaDHaNi: Hierarchical Generative Modeling of Melodic Vocal Contours in Hindustani Classical Music", elem_classes="center-text")
     gr.Markdown("### Abstract", elem_classes="center-text")
     gr.Markdown("""
@@ -291,7 +391,7 @@ with gr.Blocks(css=css) as demo:
     singer_dropdown = gr.Dropdown(label="Select a singer", choices=["Singer 1", "Singer 2"])
     with gr.Row(equal_height=True):
         with gr.Column():    
-            audio = gr.Audio(label="Input", show_download_button=True)
+            audio = gr.Audio(label="Input")
             examples = gr.Examples(
                 examples=[
                     ["examples/ex1.wav"],
@@ -312,11 +412,11 @@ with gr.Blocks(css=css) as demo:
             with gr.Accordion("View Pitch Plot"):
                 generated_pitch = gr.Plot(label="Generated Pitch")
     sbmt = gr.Button()
-    sbmt.click(container_generate, inputs=[model_dropdown, task_dropdown, audio, singer_dropdown, t0], outputs=[generated_audio, user_input, generated_pitch])
+    sbmt.click(container_generate, inputs=[model_dropdown, task_dropdown, audio, singer_dropdown, t0], outputs=[generated_audio, user_input, generated_pitch], api_name='gamadhani_1')
 
 def main(argv):
     
-    demo.launch()
+    demo.launch(css=css, share=True)
 
 if __name__ == '__main__':
     main(sys.argv)

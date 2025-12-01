@@ -8,7 +8,7 @@ import torch
 
 # Macros:
 # ==============================================================================
-AUDIO_SEQ_LEN = 750
+AUDIO_SEQ_LEN = 315
 LR = 0.0001
 NFFT = 1024
 NUM_MELS = 192
@@ -28,10 +28,10 @@ utils.build_warmed_exponential_lr_scheduler.eta_min = 0.1
 utils.build_warmed_exponential_lr_scheduler.peak_iteration = 10000
 utils.build_warmed_exponential_lr_scheduler.start_factor = 0.01
 
-# Parameters for model_diffusion.UNetPitchConditioned.configure_optimizers:
+# Parameters for model_diffusion.UNetBase.configure_optimizers:
 # ==============================================================================
-model_diffusion.UNetPitchConditioned.configure_optimizers.optimizer_cls = @torch.optim.AdamW
-model_diffusion.UNetPitchConditioned.configure_optimizers.scheduler_cls = \
+model_diffusion.UNetBase.configure_optimizers.optimizer_cls = @torch.optim.AdamW
+model_diffusion.UNetBase.configure_optimizers.scheduler_cls = \
     @utils.build_warmed_exponential_lr_scheduler
 
 # Parameters for pitch_to_audio_utils.from_mels:
@@ -53,9 +53,10 @@ dataset.SequenceDataset.task = @dataset.Task()
 
 # Parameters for dataset.Task:
 # ==============================================================================
+dataset.Task.invert_fn = None
+dataset.Task.kwargs = \
+    {'audio_len': %AUDIO_SEQ_LEN, 'return_singer': %SINGER_CONDITIONING}
 dataset.Task.read_fn = @dataset.load_cached_dataset
-dataset.Task.kwargs = {"audio_len": %AUDIO_SEQ_LEN,
-                       "return_singer": %SINGER_CONDITIONING} 
 
 # Parameters for pitch_to_audio_utils.torch_gl:
 # ==============================================================================
