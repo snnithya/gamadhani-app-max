@@ -1,3 +1,4 @@
+from cProfile import label
 import sys
 import os
 # Check if running in debug mode
@@ -50,7 +51,10 @@ pitch_paths = {
     }
 model_loaded = None
 audio_path = 'models/pitch_to_audio/'
-device = get_device()
+if "--device" in sys.argv:
+    device = sys.argv[sys.argv.index("--device") + 1]
+else:
+    device = get_device()
 
 def debug_profile(func):
     if debug_mode:
@@ -104,7 +108,7 @@ def generate_pitch_response(pitch, pitch_model, invert_pitch_fn, num_samples, nu
 def generate_audio(audio_model, f0s, invert_audio_fn, singers=[3], num_steps=100, qt=None):
     '''Generate audio given pitch values'''
     singer_tensor = torch.tensor(np.repeat(singers, repeats=f0s.shape[0])).to(audio_model.device)
-    samples = audio_model.sample_fn(f0=f0s, num_steps=num_steps, batch_size = 1, singer=singer_tensor)
+    samples = audio_model.sample_cfg(f0=f0s, num_steps=num_steps, batch_size = f0s.shape[0], singer=singer_tensor, strength=5)[0]
     # audio = invert_audio_fn(samples)
     audio = p2a.normalized_mels_to_audio(samples, qt=qt)
 
@@ -186,7 +190,7 @@ def pitch_task_fn_fn(
     return pitch_data
 
 @spaces.GPU(duration=10)
-def generate_audio_only(pitch, num_samples=1, num_steps=20, singers=[3], outfolder='temp', audio_seq_len=315, pitch_qt=None, t0=0.5, invert_pitch_fn=None, pitch_task_fn=None, qt=None):
+def generate_audio_only(pitch, num_samples=1, num_steps=20, singers=[3], outfolder='temp', audio_seq_len=315, pitch_qt=None, t0=0.5, invert_pitch_fn=None, pitch_task_fn=None, qt=None, transpose_amt = [0]):
     global audio_model
     # move the models to device
     audio_model = audio_model.to(device)
@@ -207,29 +211,56 @@ def generate_audio_only(pitch, num_samples=1, num_steps=20, singers=[3], outfold
     # 'seq_len': None,
     })
 
-    # interpolated_pitch[interpolated_pitch == 0] = float('nan')
+    
+    interpolated_pitch[interpolated_pitch == 0] = float('nan')
 
-    #  # load pitch values onto GPU
-    # interpolated_pitch = torch.tensor(interpolated_pitch).float().unsqueeze(0).unsqueeze(0).to(device)
-    # interpolated_pitch[interpolated_pitch == 0] = float('nan')
-    # interpolated_pitch = p2a.interpolate_pitch(pitch=interpolated_pitch, audio_seq_len=audio_seq_len).squeeze(0)    # interpolate pitch values to match the audio model's input size
+     # load pitch values onto GPU
+    interpolated_pitch = torch.tensor(interpolated_pitch).float().unsqueeze(0).unsqueeze(0).to(device)
+    interpolated_pitch[interpolated_pitch == 0] = float('nan')
+    interpolated_pitch = p2a.interpolate_pitch(pitch=interpolated_pitch, audio_seq_len=audio_seq_len).squeeze(0).squeeze(0)    # interpolate pitch values to match the audio model's input size
+
+    batched_pitch = []
+    for i in transpose_amt:
+        transposed_val = interpolated_pitch.clone()
+        transposed_val[transposed_val != 196] = interpolated_pitch[interpolated_pitch != 196] + int(i) * 10
+        batched_pitch.append(transposed_val)
 
     
 
     print('interpolated', interpolated_pitch)
-    interpolated_pitch = torch.Tensor(interpolated_pitch).unsqueeze(0)
+    interpolated_pitch = torch.stack(batched_pitch)
+    print(interpolated_pitch.shape)
+    # interpolated_pitch = torch.Tensor(interpolated_pitch).unsqueeze(0)
     
     # interpolated_pitch = torch.nan_to_num(interpolated_pitch, nan=196)  # replace nan values with silent token
     logging.log(logging.INFO, 'Generating audio')
+
     audio = generate_audio(audio_model, interpolated_pitch, invert_audio_fn, singers=singers, num_steps=num_steps, qt=qt)
     audio = audio.detach().cpu().numpy()
-    pitch = pitch.detach().cpu().numpy()
-    # generate plot of model output to display on interface
-    inverted_pitch = invert_pitch_fn(pitch)
-    model_output_plot = plt.figure()
-    plt.plot(inverted_pitch.flatten(), figure=model_output_plot, label='Model Output')
-    plt.close(model_output_plot)
-    return (16000, audio[0]), model_output_plot # return audio and plot
+    # pitch = pitch.detach().cpu().numpy()
+    # # generate plot of model output to display on interface
+    # inverted_pitch = invert_pitch_fn(pitch)
+    # model_output_plot = plt.figure()
+    # plt.plot(inverted_pitch.flatten(), figure=model_output_plot, label='Model Output')
+    # plt.close(model_output_plot)
+    # Prepare output: Gradio Audio expects (sample_rate, audio_array) tuples
+    # Create 4 outputs, filling with generated audio where available, zeros otherwise
+    sample_rate = 16000
+    num_outputs = 4
+    
+    # Get shape and dtype from first audio sample for zero padding
+    if len(audio) > 0:
+        zero_template = np.zeros_like(audio[0])
+    else:
+        # Fallback if no audio generated (shouldn't happen in normal flow)
+        zero_template = np.zeros(16000, dtype=np.float32)
+    
+    audio_out = [
+        (sample_rate, audio[i]) if i < len(audio) else (sample_rate, zero_template.copy())
+        for i in range(num_outputs)
+    ]
+    
+    return audio_out
 
 pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn = None, None, None, None # initialize pitch model based on user preference
 audio_model, audio_qt, audio_seq_len, invert_audio_fn = load_audio_fns(
@@ -253,9 +284,20 @@ def load_pitch_model(model_selection):
     return pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_type
 
 @debug_profile
-def container_generate(model_selection, task_selection, audio, singer_id, t0):
+def container_generate(model_selection, task_selection, audio, singer_id, transpose_amt = "0"):
     global pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_loaded
-    # load pitch model
+    # Parse transpose_amt from string to list
+    def parse_comma_separated_ints(text):
+        if not text or not isinstance(text, str):
+            return [0]
+        try:
+            # Split by :, strip whitespace, filter out empty, and convert to int
+            return [int(x.strip()) - 7 for x in text.split(":") if x.strip() != ""]     # make the indices 0
+        except ValueError:
+            # If parsing fails, return empty list (or you can raise an error)
+            return [0]
+    transpose_amt = parse_comma_separated_ints(transpose_amt)
+    print(f'transpose_amt: {transpose_amt}')  # load pitch model
     # if model_loaded is None or model_loaded != model_selection:
     #     pitch_model, pitch_qt, pitch_task_fn, invert_pitch_fn, model_type = load_pitch_model(model_selection)
     #     model_loaded = model_selection
@@ -275,7 +317,8 @@ def container_generate(model_selection, task_selection, audio, singer_id, t0):
     #     # make sure the audio is at least 4 s long
     #     audio = np.pad(audio, (4*sr - len(audio), 0), mode='constant')
     if len(audio) < 5*sr:
-        audio = np.pad(audio, (5*sr - len(audio), 0), mode='constant')
+        # audio = np.pad(audio, (5*sr - len(audio), 0), mode='constant')
+        audio = np.pad(audio, (0, 5*sr - len(audio)), mode='constant')
 
     audio = audio.astype(np.float32)
     audio /= np.max(np.abs(audio) + np.finfo(float).eps) # normalize audio
@@ -319,16 +362,16 @@ def container_generate(model_selection, task_selection, audio, singer_id, t0):
     plt.close(user_input_plot)
     
     if singer_id == 'Singer 1':
-        singer = [3]
+        singer = [3] 
     elif singer_id == 'Singer 2':
-        singer = [27]
+        singer = [27] 
     # if task_selection == 'Call and Response':
     #     partial_generate = partial(generate, num_samples=1, num_steps=100, singers=singer, outfolder=None, pitch_qt=pitch_qt, type='response', invert_pitch_fn=invert_pitch_fn, model_type=model_type) 
     # else:
     #     partial_generate = partial(generate, num_samples=1, num_steps=100, singers=singer, outfolder=None, pitch_qt=pitch_qt, type='reinterp', invert_pitch_fn=invert_pitch_fn, t0=t0, model_type=model_type) 
-    partial_generate = partial(generate_audio_only, num_samples=1, num_steps = 200, singers=singer, outfolder=None, pitch_qt=pitch_qt, invert_pitch_fn = invert_pitch_fn, pitch_task_fn = pitch_task_fn, qt=audio_qt)
-    audio, output_plot = partial_generate(f0)
-    return audio, user_input_plot, output_plot
+    partial_generate = partial(generate_audio_only, num_samples=len(transpose_amt), num_steps = 200, singers=singer, outfolder=None, pitch_qt=pitch_qt, invert_pitch_fn = invert_pitch_fn, pitch_task_fn = pitch_task_fn, qt=audio_qt, transpose_amt = transpose_amt)
+    audio = partial_generate(f0)
+    return audio
 
 css = """
 .center-text {
@@ -389,6 +432,7 @@ with gr.Blocks() as demo:
     t0 = gr.Slider(label="Faithfulness to the input (For melodic reinterpretation task only)", minimum=0.0, maximum=1.0, step=0.01, value=0.3, visible=False)
     task_dropdown.change(toggle_visibility, inputs=task_dropdown, outputs=t0)
     singer_dropdown = gr.Dropdown(label="Select a singer", choices=["Singer 1", "Singer 2"])
+    transpose_amt = gr.Textbox(label = 'Transpose values')
     with gr.Row(equal_height=True):
         with gr.Column():    
             audio = gr.Audio(label="Input")
@@ -403,16 +447,16 @@ with gr.Blocks() as demo:
                 inputs=audio
             )
         with gr.Column():
-            generated_audio = gr.Audio(label="Generated Audio", elem_id="audio")
-    with gr.Row():
-        with gr.Column():
-            with gr.Accordion("View Pitch Plot"):
-                user_input = gr.Plot(label="User Input")  
-        with gr.Column():
-            with gr.Accordion("View Pitch Plot"):
-                generated_pitch = gr.Plot(label="Generated Pitch")
+            generated_audio = [gr.Audio(label=f"Generated Audio {i+1}", elem_id=f"audio_{i+1}") for i in range(4)]
+    # with gr.Row():
+    #     with gr.Column():
+    #         with gr.Accordion("View Pitch Plot"):
+    #             user_input = gr.Plot(label="User Input")  
+        # with gr.Column():
+        #     with gr.Accordion("View Pitch Plot"):
+        #         generated_pitch = gr.Plot(label="Generated Pitch")
     sbmt = gr.Button()
-    sbmt.click(container_generate, inputs=[model_dropdown, task_dropdown, audio, singer_dropdown, t0], outputs=[generated_audio, user_input, generated_pitch], api_name='gamadhani_1')
+    sbmt.click(container_generate, inputs=[model_dropdown, task_dropdown, audio, singer_dropdown, transpose_amt], outputs=[*generated_audio], api_name='gamadhani_1')
 
 def main(argv):
     
